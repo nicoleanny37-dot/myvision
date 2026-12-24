@@ -1,6 +1,5 @@
-// Cole aqui os dois dados do seu projeto Supabase (veja o LEIA-ME).
-// Use SOMENTE a chave pública (anon / publishable). Nunca a service_role / secret.
+// Chave pública (publishable). Nunca coloque aqui a chave secret / service_role.
 window.MYVISION_CONFIG = {
-  url: '',
-  key: ''
+  url: 'https://mxzxfvpcfaopksgfxwkr.supabase.co',
+  key: 'sb_publishable_6B2HrITEMK8jZutC-YpJng_YdOTo2k3'
 };
