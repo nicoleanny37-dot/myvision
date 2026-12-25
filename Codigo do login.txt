@@ -1,0 +1,108 @@
+CÓDIGO DO LOGIN - My Vision 2027
+Já está dentro do my-vision-app.zip (compilado no app.js). Aqui é só para consulta.
+
+===== 1) auth.tsx: Entrar, Criar conta, Esqueci a senha, Nova senha =====
+import React, {useState} from 'react';
+import {cloud} from './cloud';
+
+/* a senha fica no gerenciador do celular, nunca dentro do app */
+async function remember(id:string,password:string) {
+  try{ const C=(window as any).PasswordCredential; if(C) await navigator.credentials.store(new C({id,password})); }catch{}
+}
+export function Auth({onIn}:{onIn:(id:string)=>void}) {
+  const [token] = useState(()=>cloud.recoveryToken());
+  const [mode,setMode] = useState<'entrar'|'criar'|'esqueci'|'nova'>(token?'nova':'entrar');
+  const [name,setName]=useState(''), [email,setEmail]=useState(()=>{try{return localStorage.getItem('mv-email')||'';}catch{return '';}}), [pw,setPw]=useState(''), [msg,setMsg]=useState(()=>cloud.linkError()), [busy,setBusy]=useState(false);
+  const go = async (e:React.FormEvent) => { e.preventDefault(); setBusy(true); setMsg('');
+    try {
+      try{localStorage.setItem('mv-email',email.trim());}catch{}
+      if(mode==='entrar') { const id = await cloud.signIn(email.trim(),pw); await remember(email.trim(),pw); onIn(id); }
+      else if(mode==='criar') { const id = await cloud.signUp(name.trim(),email.trim(),pw); if(id) onIn(id); else { setMode('entrar'); setMsg('Enviamos um link de confirmação para o seu e-mail. Depois de confirmar, entre aqui.'); } }
+      else if(mode==='esqueci') { await cloud.recover(email.trim()); setMsg('Se o e-mail tiver cadastro, você vai receber um link para criar uma nova senha.'); }
+      else { await cloud.newPassword(token,pw); cloud.signOut(); history.replaceState(null,'',location.pathname); setPw(''); setMode('entrar'); setMsg('Senha alterada. Entre com a nova senha.'); }
+    } catch(err:any) { setMsg(err.message==='Failed to fetch'?'Sem conexão. Verifique a internet.':err.message); }
+    setBusy(false);
+  };
+  const title = {entrar:'Entrar',criar:'Criar minha conta',esqueci:'Recuperar senha',nova:'Nova senha'}[mode];
+  const to = (m:typeof mode) => { setMode(m); setMsg(''); };
+  return <main className="auth"><div className="authhero"><p className="caps">my vision</p><h1 className="myyear">2027<span>é o meu ano</span></h1></div>
+    <form className="card" onSubmit={go}><h2>{title}</h2>
+      {mode==='criar'&&<label><span>Seu nome</span><input required autoComplete="name" value={name} onChange={e=>setName(e.target.value)}/></label>}
+      {mode!=='nova'&&<label><span>E-mail</span><input type="email" name="username" required autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)}/></label>}
+      {mode!=='esqueci'&&<label><span>Senha{mode!=='entrar'&&' (mínimo 8 caracteres)'}</span><input type="password" name="password" required minLength={mode==='entrar'?1:8} autoComplete={mode==='entrar'?'current-password':'new-password'} value={pw} onChange={e=>setPw(e.target.value)}/></label>}
+      {msg&&<p role="status">{msg}</p>}
+      <button className="btn" disabled={busy}>{busy?'Aguarde…':mode==='esqueci'?'Enviar link':title}</button>
+      {mode==='entrar'?<><button type="button" className="link" onClick={()=>to('criar')}>Ainda não tenho conta</button><button type="button" className="link" onClick={()=>to('esqueci')}>Esqueci minha senha</button></>:
+        <button type="button" className="link" onClick={()=>to('entrar')}>Voltar para Entrar</button>}
+    </form></main>;
+}
+
+===== 2) cloud.ts: conexão e lembrar o acesso =====
+declare const window: any;
+const cfg = (typeof window !== 'undefined' && window.MYVISION_CONFIG) || {};
+const URL_ = String(cfg.url||'').replace(/\/+$/,''), KEY = String(cfg.key||'');
+const SK = 'myvision-session';
+let session: any = null;
+try { session = JSON.parse(localStorage.getItem(SK)||'null'); } catch {}
+const keep = (s:any) => { session = s; try { s ? localStorage.setItem(SK,JSON.stringify(s)) : localStorage.removeItem(SK); } catch {} };
+const MSG: Record<string,string> = {
+  'Invalid login credentials':'E-mail ou senha incorretos.','Email not confirmed':'Confirme seu e-mail pelo link que enviamos e tente de novo.',
+  'User already registered':'Este e-mail já tem cadastro. Toque em Entrar.'};
+async function call(path:string, init:any={}, auth=true): Promise<any> {
+  if(auth && session && session.expires_at*1000 < Date.now()+60000) await refresh();
+  const r = await fetch(URL_+path, {...init, headers:{apikey:KEY, 'Content-Type':'application/json', ...(auth&&session?{Authorization:'Bearer '+session.access_token}:{}), ...init.headers}});
+  const text = await r.text(), body = text ? JSON.parse(text) : null;
+  if(!r.ok) { const m = body?.msg || body?.error_description || body?.message || 'Erro '+r.status; throw new Error(MSG[m]||m); }
+  return body;
+}
+const store = (b:any) => keep({access_token:b.access_token, refresh_token:b.refresh_token, expires_at:b.expires_at || Math.floor(Date.now()/1000)+(b.expires_in||3600), user:b.user});
+let pending: Promise<void>|null = null;
+/* uma renovação por vez: duas juntas invalidam a sessão */
+function refresh() { return pending = pending || renew().finally(()=>{pending=null;}); }
+async function renew() { store(await call('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:session.refresh_token})},false)); }
+const here = () => location.origin+location.pathname;
+
+export const cloud = {
+  on: !!(URL_ && KEY),
+  userId: (): string => session?.user?.id || '',
+  name: (): string => session?.user?.user_metadata?.name || '',
+  email: (): string => session?.user?.email || '',
+  async signIn(email:string,password:string) { store(await call('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email,password})},false)); return session.user.id as string; },
+  async signUp(name:string,email:string,password:string) {
+    const b = await call('/auth/v1/signup?redirect_to='+encodeURIComponent(here()),{method:'POST',body:JSON.stringify({email,password,data:{name}})},false);
+    if(b.access_token) { store(b); return session.user.id as string; } return '';
+  },
+  recover: (email:string) => call('/auth/v1/recover?redirect_to='+encodeURIComponent(here()),{method:'POST',body:JSON.stringify({email})},false),
+  /* link de "esqueci a senha": o token chega depois do # */
+  recoveryToken(): string { const p = new URLSearchParams(location.hash.slice(1)); return p.get('type')==='recovery' ? p.get('access_token')||'' : ''; },
+  linkError: (): string => new URLSearchParams(location.hash.slice(1)).get('error_code') ? 'O link venceu ou já foi usado. Toque em "Esqueci minha senha" e peça outro.' : '',
+  newPassword: (token:string,password:string) => call('/auth/v1/user',{method:'PUT',headers:{Authorization:'Bearer '+token},body:JSON.stringify({password})},false),
+  signOut() { keep(null); },
+  async pull() { const r = await call('/rest/v1/user_data?select=data,updated_at'); return r[0] || null; },
+  push: (data:any, updated_at:number) => call('/rest/v1/user_data?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:cloud.userId(),data,updated_at})}),
+  pushImage: (ref:string, data:string) => call('/rest/v1/user_images?on_conflict=user_id,ref',{method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify({user_id:cloud.userId(),ref,data})}),
+  async pullImages(have:string[]) {
+    const out: Record<string,string> = {}, mine = new Set(have);
+    const refs = await call('/rest/v1/user_images?select=ref');
+    for(const {ref} of refs) if(!mine.has(ref)) { const r = await call('/rest/v1/user_images?select=data&ref=eq.'+encodeURIComponent(ref)); if(r[0]) out[ref]=r[0].data; }
+    return out;
+  },
+};
+
+===== 3) main.tsx: decide se pede login =====
+function Root() {
+  const [splash,setSplash] = useState(()=>{try{return !sessionStorage.getItem('mv-splash');}catch{return true;}});
+  /* link de "esqueci a senha" vale mais que uma sessão já aberta: sai e pede a senha nova */
+  const [recovery,setRecovery] = useState(()=>{const t=cloud.on&&(cloud.recoveryToken()||cloud.linkError()); if(t) cloud.signOut(); return !!t;});
+  const [user,setUser] = useState(()=>cloud.on?cloud.userId():''), [err,setErr] = useState('');
+  useEffect(()=>{ if(!cloud.on) { boot(); return; } if(user) boot(user).catch(e=>setErr(e.message)); },[user]);
+  if(recovery) return <Auth onIn={id=>{setRecovery(false);setSplash(false);setUser(id);}}/>;
+  if(splash) return <Splash go={()=>{try{sessionStorage.setItem('mv-splash','1');}catch{}setSplash(false);}}/>;
+  if(cloud.on && !user) return <Auth onIn={setUser}/>;
+  if(err) return <div className="auth"><p>{err}</p><button className="btn" onClick={()=>location.reload()}>Tentar de novo</button><button className="link" onClick={()=>{cloud.signOut();location.reload();}}>Sair</button></div>;
+  return <App/>;
+}
+initDownloads();
+try{(navigator as any).storage?.persist?.();}catch{}
+applyTheme('lilas');
+createRoot(document.getElementById('root')!).render(<Root/>);
