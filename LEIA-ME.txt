@@ -1,0 +1,29 @@
+MY VISION - COMO LIGAR O CADASTRO
+
+1) Banco (Supabase)
+   - Entre no seu projeto em supabase.com (ou crie um, há plano gratuito)
+   - SQL Editor > cole o conteúdo de supabase.sql > Run
+   - Settings > API: copie a URL do projeto e a chave pública (anon ou publishable)
+   - Cole as duas no config.js
+     ATENÇÃO: nunca use a chave service_role / secret.
+
+2) Publicar (GitHub Pages)
+   - Crie um repositório NOVO (ex.: myvision-planner), para não apagar o app antigo
+   - Envie index.html e config.js para a raiz
+   - Settings > Pages > Deploy from a branch > main / root
+   - Endereço: https://SEU-USUARIO.github.io/myvision-planner/
+
+3) E-mails
+   - No Supabase: Authentication > URL Configuration
+   - Se o projeto já serve o app antigo, só ACRESCENTE o novo endereço em Redirect URLs.
+     Em projeto novo, coloque o novo endereço também como Site URL.
+   - O envio de e-mail padrão é bem limitado. Para várias pessoas, configure SMTP.
+
+4) Trazer o seu plano
+   - Crie a sua conta no site
+   - Ajustes > Voltar para uma cópia > escolha meu-plano.json
+   - NÃO envie o meu-plano.json para o GitHub: ele é pessoal.
+
+PRIVACIDADE
+   Cada pessoa só vê os próprios dados pelo app. Quem administra o Supabase (você)
+   consegue ver tudo no painel, inclusive diários. Avise quem for se cadastrar.
