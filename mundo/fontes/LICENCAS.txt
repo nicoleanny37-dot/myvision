@@ -1,0 +1,4 @@
+Fontes usadas (subconjuntos latinos, nomes internos removidos):
+- Latin Modern Roman (titulo, titulo-i) — GUST e-foundry, GUST Font License: https://www.gust.org.pl/projects/e-foundry/licenses
+- TeX Gyre Chorus (mao) — GUST e-foundry, GUST Font License
+- DM Sans (texto) — Copyright 2014 The DM Sans Project Authors, SIL Open Font License 1.1: https://openfontlicense.org
