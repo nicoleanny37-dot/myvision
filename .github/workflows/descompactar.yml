@@ -1,6 +1,8 @@
 name: Descompactar
 on:
   push:
+    paths:
+      - '*.zip'
   workflow_dispatch:
 permissions:
   contents: write
@@ -15,24 +17,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           shopt -s nullglob
-          zips=(my-vision-app*.zip)
-          if [ ${#zips[@]} -eq 0 ]; then echo "Nenhum zip"; exit 0; fi
-          tmp=$(mktemp -d)
-          unzip -oq "${zips[0]}" -d "$tmp"
-          # se o zip tiver uma pasta por fora, entra nela
-          origem="$tmp"
-          if [ ! -f "$origem/index.html" ]; then
-            pasta=$(find "$tmp" -name index.html -printf '%h\n' | head -n1)
-            [ -n "$pasta" ] && origem="$pasta"
-          fi
-          [ -f "$origem/index.html" ] || { echo "O zip não tem index.html"; exit 1; }
-          # não troca o config.js que você já preencheu
-          [ -f config.js ] && rm -f "$origem/config.js"
-          cp -r "$origem"/. .
-          rm "${zips[@]}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          achou=0
+          extrair() {  # $1 = arquivo zip, $2 = pasta de destino
+            tmp=$(mktemp -d)
+            unzip -oq "$1" -d "$tmp"
+            origem="$tmp"
+            if [ ! -f "$origem/index.html" ]; then
+              pasta=$(find "$tmp" -name index.html -printf '%h\n' | head -n 1)
+              [ -n "$pasta" ] && origem="$pasta"
+            fi
+            [ -f "$origem/index.html" ] || { echo "Sem index.html em $1"; exit 1; }
+            mkdir -p "$2"
+            # não troca o config.js que você já preencheu
+            [ -f "$2/config.js" ] && grep -q "supabase.co" "$2/config.js" && rm -f "$origem/config.js"
+            cp -r "$origem"/. "$2"/
+            achou=1
+          }
+          for z in my-vision-app*.zip; do extrair "$z" "."; break; done
+          for z in my-world-2027*.zip; do extrair "$z" "mundo"; break; done
+          [ "$achou" = 1 ] || { echo "Nenhum zip encontrado"; exit 0; }
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
           git add -A
-          git commit -m "Descompacta o app"
+          git diff --cached --quiet || git commit -m "Descompacta o app"
           git push
-          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || echo "Ative o GitHub Pages em Settings > Pages"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || echo "Ative o Pages em Settings > Pages"
